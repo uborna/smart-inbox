@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}صندوق خروجی · صندوق پیام هوشمند{% endblock %}
+{% block body %}{% from "_ui.html" import icon %}
+<div class="ph"><div><h1>صندوق خروجی</h1><div class="sub"><span>پاسخ‌هایی که انسان تأیید کرده است</span></div></div></div>
+{% if rows %}
+<div class="glass list">
+ {% for r in rows %}<a class="ob" href="{{ url_for('detail', mid=r.message_id) }}">
+  <span class="mut">#{{ r.message_id }}</span>
+  <span class="to" dir="ltr">{{ r.to_addr }}</span>
+  <span class="sj" dir="auto">{{ r.subject }}</span>
+  <span class="mut">{{ r.approved_by }}</span>
+  <span class="row" style="justify-content:flex-end"><span class="chip plain">{{ r.transport }}</span><time class="mut" dir="ltr" style="font-size:12px;font-family:var(--mono)">{{ r.sent_at }}</time></span>
+ </a>{% endfor %}
+</div>
+{% else %}
+<div class="glass empty"><span class="big">{{ icon('send', 30) }}</span><strong>چیزی ارسال نشده است</strong><span>بعد از تأیید یک پاسخ، اینجا ثبت می‌شود.</span></div>
+{% endif %}
+{% endblock %}

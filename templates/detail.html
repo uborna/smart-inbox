@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}پیام #{{ m.id }} · صندوق پیام هوشمند{% endblock %}
+{% block body %}{% from "_ui.html" import icon, meter %}
+<a class="back" href="{{ url_for('index') }}">{{ icon('chevron', 16) }}همه پیام‌ها</a>
+<div class="ph">
+ <div><h1 dir="auto">{{ m.subject }}</h1>
+  <div class="sub"><bdi dir="ltr">{{ m.sender }}</bdi><span>پیام #{{ m.id }}</span></div></div>
+ <span class="chip s-{{ m.status }}"><i class="dot"></i>{{ status_labels.get(m.status, m.status) }}</span>
+</div>
+
+<div class="detail">
+ <div class="stack">
+  <article class="glass panel" data-sheen>
+   <div class="who"><span class="avatar" style="--h:{{ ((m.sender or '')|length * 53) % 360 }}" aria-hidden="true">{{ (m.sender or '?')[:1]|upper }}</span>
+    <div><bdi dir="ltr">{{ m.sender }}</bdi><small>فرستنده</small></div></div>
+   <pre class="body" dir="auto">{{ m.body }}</pre>
+  </article>
+
+  {% if m.reject_reason %}<div class="note">{{ icon('alert', 18) }}<div><strong>این پیام کنار گذاشته شد</strong><div class="mut">{{ m.reject_reason }}</div></div></div>{% endif %}
+  {% if m.error %}<div class="note">{{ icon('alert', 18) }}<div><strong>آخرین خطا</strong><div class="mut" dir="auto">{{ m.error }}</div></div></div>{% endif %}
+
+  {% if m.status == 'triaged' %}
+  <section class="glass panel" data-sheen>
+   <h2 class="h">پاسخ به مشتری</h2>
+   <p class="safe">{{ icon('shield', 18) }}<span>هیچ پاسخی بدون تأیید شما ارسال نمی‌شود.</span></p>
+   <form method="post" action="{{ url_for('approve', mid=m.id) }}" id="aform">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="reply" class="mut">متن پاسخ</label>
+    <textarea class="in" id="reply" name="reply_text" dir="auto" required>{{ m.draft or '' }}</textarea>
+    <div class="row" style="margin-top:6px"><span class="count" id="cnt"></span>
+     {% if m.draft_source == 'template' %}<span class="chip warn">{{ icon('alert', 13) }}پیش‌نویس قالب ثابت؛ Gemini در دسترس نبود</span>{% endif %}</div>
+    <div class="row" style="margin-top:14px">
+     {% if fixed_reviewer %}<span class="chip plain">تأییدکننده: {{ fixed_reviewer }}</span>
+     {% else %}<input class="in" style="flex:1;min-width:200px" name="reviewer" placeholder="نام تأییدکننده" aria-label="نام تأییدکننده" required>{% endif %}
+     <button class="btn" id="send">{{ icon('send', 18) }}تأیید و ارسال</button>
+    </div>
+   </form>
+   <details class="close">
+    <summary>{{ icon('x', 16) }}بستن بدون پاسخ</summary>
+    <form method="post" action="{{ url_for('close', mid=m.id) }}" class="row">
+     <input type="hidden" name="csrf" value="{{ csrf }}">
+     {% if not fixed_reviewer %}<input class="in" style="flex:1;min-width:170px" name="reviewer" placeholder="نام تأییدکننده" aria-label="نام تأییدکننده" required>{% endif %}
+     <input class="in" style="flex:2;min-width:200px" name="note" placeholder="یادداشت (اختیاری)" aria-label="یادداشت">
+     <button class="btn ghost">بستن پیام</button>
+    </form>
+   </details>
+  </section>
+  {% endif %}
+
+  <section class="glass panel">
+   <h2 class="h">تأییدها</h2>
+   {% if approvals %}<ul class="tl">{% for a in approvals %}
+    <li style="--c:var(--ok)"><div class="t"><strong>{{ a.reviewer }}</strong><span class="mut">{{ a.action }}</span><time>{{ a.ts }}</time></div>
+     {% if a.reply_text %}<pre class="quote" dir="auto">{{ a.reply_text }}</pre>{% endif %}</li>{% endfor %}</ul>
+   {% else %}<p class="mut" style="margin:0">هنوز تأییدی ثبت نشده.</p>{% endif %}
+  </section>
+ </div>
+
+ <aside class="stack side">
+  {% if m.route %}
+  <section class="glass panel" data-sheen>
+   <div class="route r-{{ m.route }}"><span class="big">{{ icon(route_icons.get(m.route, 'eye'), 24) }}</span>
+    <div><small class="mut">مسیر پیشنهادی</small><strong>{{ route_labels.get(m.route, m.route) }}</strong></div>
+    <span class="sp"></span><code class="chip plain">{{ m.rule }}</code></div>
+   <p class="why" dir="auto">{{ m.reason }}</p>
+   <dl class="metrics">
+    <div><dt>دسته</dt><dd>{{ category_labels.get(m.category, m.category) }}</dd></div>
+    <div><dt>فوریت</dt><dd class="u-{{ m.urgency }}"><i class="dot"></i>{{ urgency_labels.get(m.urgency, m.urgency) }}</dd></div>
+    <div><dt>اطمینان</dt><dd>{{ meter(m.confidence) }}<span class="mut">{{ m.confidence }} از ۵</span></dd></div>
+    <div><dt>موتور</dt><dd class="{{ 'warn' if m.engine == 'fallback' }}">{{ m.engine }}</dd></div>
+   </dl>
+  </section>
+  {% elif m.status == 'new' %}
+  <section class="glass panel"><h2 class="h">هنوز پردازش نشده</h2><p class="mut" style="margin:0">این پیام در صف است. از صفحه پیام‌ها «پردازش پیام‌های جدید» را بزنید.</p></section>
+  {% endif %}
+
+  <section class="glass panel">
+   <h2 class="h">رویدادها</h2>
+   {% if events %}<ul class="tl">{% for e in events %}
+    <li style="--c:{{ 'var(--err)' if e.level == 'ERROR' else 'var(--warn)' if e.level == 'WARNING' else 'var(--acc1)' }}">
+     <div class="t"><strong class="ev-name l-{{ e.level }}">{{ e.event }}</strong><time>{{ e.ts }}</time></div>
+     {% if e.detail %}<span class="d">{{ e.detail }}</span>{% endif %}</li>{% endfor %}</ul>
+   {% else %}<p class="mut" style="margin:0">رویدادی ثبت نشده.</p>{% endif %}
+  </section>
+ </aside>
+</div>
+
+{% if m.status == 'triaged' %}
+<dialog class="glass dlg" id="confirm" aria-labelledby="ctitle">
+ <h3 id="ctitle">این پاسخ ارسال شود؟</h3>
+ <p>پاسخ برای <bdi dir="ltr">{{ m.sender }}</bdi> ارسال می‌شود و بعد از آن قابل بازگشت نیست.</p>
+ <div class="row"><button class="btn" id="yes" type="button">{{ icon('send', 18) }}تأیید و ارسال</button><button class="btn ghost" id="no" type="button">انصراف</button></div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+ var t=document.getElementById('reply'),c=document.getElementById('cnt');
+ if(t){var u=function(){c.textContent=t.value.length+' نویسه'};t.addEventListener('input',u);u()}
+ var f=document.getElementById('aform'),d=document.getElementById('confirm');
+ if(f&&d&&d.showModal){
+  f.addEventListener('submit',function(e){if(f.dataset.ok)return;e.preventDefault();d.showModal();document.getElementById('yes').focus()});
+  document.getElementById('yes').onclick=function(){f.dataset.ok=1;d.close();f.requestSubmit()};
+  document.getElementById('no').onclick=function(){d.close()};
+  d.addEventListener('click',function(e){if(e.target===d)d.close()});
+ }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}لاگ · صندوق پیام هوشمند{% endblock %}
+{% block body %}{% from "_ui.html" import icon %}
+<div class="ph"><div><h1>لاگ رویدادها</h1><div class="sub"><span>۵۰۰ رویداد آخر</span></div></div>
+ <div class="seg glass" role="group" aria-label="سطح لاگ">
+  <a href="{{ url_for('logs') }}" class="{{ 'on' if not level }}">همه</a>
+  <a href="{{ url_for('logs', level='WARNING') }}" class="{{ 'on' if level == 'WARNING' }}"><i class="dot l-WARNING"></i>WARNING</a>
+  <a href="{{ url_for('logs', level='ERROR') }}" class="{{ 'on' if level == 'ERROR' }}"><i class="dot l-ERROR"></i>ERROR</a>
+ </div></div>
+{% if events %}
+<div class="glass list">
+ {% for e in events %}<div class="lg">
+  <time>{{ e.ts }}</time>
+  <span><span class="chip l-{{ e.level }}"><i class="dot"></i>{{ e.level }}</span></span>
+  <span class="ev">{{ e.event }}</span>
+  <span>{% if e.message_id %}<a class="mid" href="{{ url_for('detail', mid=e.message_id) }}">#{{ e.message_id }}</a>{% endif %}</span>
+  {% if e.detail %}<span class="det">{{ e.detail }}</span>{% endif %}
+ </div>{% endfor %}
+</div>
+{% else %}
+<div class="glass empty"><span class="big">{{ icon('activity', 30) }}</span><strong>رویدادی ثبت نشده</strong><span>{% if level %}برای این سطح رویدادی نیست.{% else %}با اولین بارگذاری یا پردازش، رویدادها اینجا می‌آیند.{% endif %}</span></div>
+{% endif %}
+{% endblock %}

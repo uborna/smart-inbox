@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}پیام‌ها · صندوق پیام هوشمند{% endblock %}
+{% block body %}{% from "_ui.html" import icon, meter %}
+{% set total = counts.values()|sum %}
+<div class="ph">
+ <div><h1>پیام‌های مشتریان</h1>
+  <div class="sub"><span>{{ total }} پیام در صندوق</span>{% if counts.get('triaged') %}<span class="chip s-triaged"><i class="dot"></i>{{ counts.get('triaged') }} منتظر تأیید انسان</span>{% endif %}</div></div>
+</div>
+
+<section class="glass panel actions" data-sheen>
+ <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" class="drop" id="upform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="dz" id="dz">
+   <input type="file" name="file" accept=".csv" required id="file">
+   <span class="dz-ic">{{ icon('upload', 22) }}</span>
+   <span><strong id="fname">فایل CSV را اینجا رها کنید یا انتخاب کنید</strong><small>ستون‌های <code>sender</code>، <code>subject</code> و <code>body</code> لازم است</small></span>
+  </label>
+  <button class="btn">بارگذاری CSV</button>
+ </form>
+ <div class="act2">
+  <form method="post" action="{{ url_for('process') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+   <button class="btn" id="procbtn">{{ icon('sparkles', 18) }}پردازش پیام‌های جدید</button></form>
+  {% if fallback_pending %}<form method="post" action="{{ url_for('requeue') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+   <button class="btn ghost">{{ icon('refresh', 18) }}{{ fallback_pending }} پیام را دوباره با Gemini بسنج</button></form>{% endif %}
+ </div>
+ <div class="prog" id="progbox" hidden><div class="bar"><i id="bar"></i></div><span class="mut" id="prog"></span></div>
+</section>
+
+<div class="filters">
+ <div class="frow"><span class="flabel">وضعیت</span>
+  <div class="seg glass" role="group" aria-label="فیلتر وضعیت">
+   <a href="{{ url_for('index', route=route or None) }}" class="{{ 'on' if not status }}">همه <b>{{ total }}</b></a>
+   {% for k, label in status_labels.items() %}<a href="{{ url_for('index', status=None if status == k else k, route=route or None) }}" class="{{ 'on' if status == k }}"><i class="dot s-{{ k }}"></i>{{ label }} <b>{{ counts.get(k, 0) }}</b></a>{% endfor %}
+  </div></div>
+ <div class="frow"><span class="flabel">مسیر</span>
+  <div class="seg glass" role="group" aria-label="فیلتر مسیر">
+   <a href="{{ url_for('index', status=status or None) }}" class="{{ 'on' if not route }}">همه</a>
+   {% for k, label in route_labels.items() %}<a href="{{ url_for('index', route=None if route == k else k, status=status or None) }}" class="{{ 'on' if route == k }}">{{ icon(route_icons[k], 15) }}{{ label }} <b>{{ routes.get(k, 0) }}</b></a>{% endfor %}
+  </div></div>
+</div>
+
+{% if rows %}
+<div class="listhead">
+ <label class="search">{{ icon('search', 17) }}<input class="in" id="q" type="search" aria-label="جست‌وجو در پیام‌ها" placeholder="جست‌وجو در فرستنده و موضوع" autocomplete="off"></label>
+ <span class="mut" id="shown"></span>
+</div>
+<div class="glass list" id="list">
+ {% for m in rows %}<a class="msg" href="{{ url_for('detail', mid=m.id) }}" data-q="{{ ((m.sender or '') ~ ' ' ~ (m.subject or ''))|lower }}">
+  <span class="avatar" style="--h:{{ ((m.sender or '')|length * 53) % 360 }}" aria-hidden="true">{{ (m.sender or '?')[:1]|upper }}</span>
+  <span class="msg-main">
+   <span class="msg-top"><bdi dir="ltr">{{ m.sender }}</bdi><span class="mid">#{{ m.id }}</span></span>
+   <strong class="subj" dir="auto">{{ m.subject }}</strong>
+   {% if m.reject_reason %}<span class="reason">{{ m.reject_reason }}</span>{% endif %}
+  </span>
+  <span class="msg-meta">
+   <span class="chip s-{{ m.status }}"><i class="dot"></i>{{ status_labels.get(m.status, m.status) }}</span>
+   {% if m.route %}<span class="chip r-{{ m.route }}">{{ icon(route_icons.get(m.route, 'eye'), 14) }}{{ route_labels.get(m.route, m.route) }}</span>{% endif %}
+   {% if m.category %}<span class="chip plain">{{ category_labels.get(m.category, m.category) }}</span>
+   <span class="chip u-{{ m.urgency }}"><i class="dot"></i>{{ urgency_labels.get(m.urgency, m.urgency) }}</span>
+   {{ meter(m.confidence) }}{% endif %}
+   {% if m.engine == 'fallback' %}<span class="chip warn" title="دسته‌بندی با موتور جایگزین انجام شده">{{ icon('alert', 13) }}fallback</span>{% elif m.engine %}<span class="chip plain">{{ m.engine }}</span>{% endif %}
+  </span>
+  {{ icon('chevron', 18) }}
+ </a>{% endfor %}
+ <div class="empty" id="nomatch" hidden><strong>موردی پیدا نشد</strong><span>عبارت دیگری را جست‌وجو کنید یا فیلتر را بردارید.</span></div>
+</div>
+{% else %}
+<div class="glass empty">
+ <span class="big">{{ icon('inbox', 30) }}</span>
+ <strong>{% if status or route %}پیامی با این فیلتر نیست{% else %}هنوز پیامی نیست{% endif %}</strong>
+ <span>{% if status or route %}فیلتر را بردارید تا همه پیام‌ها را ببینید.{% else %}یک فایل CSV بارگذاری کنید، بعد پیام‌های جدید را پردازش کنید.{% endif %}</span>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+ var f=document.getElementById('file'),n=document.getElementById('fname'),dz=document.getElementById('dz'),idle=n.textContent;
+ f.onchange=function(){n.textContent=f.files.length?f.files[0].name:idle};
+ ['dragenter','dragover'].forEach(function(e){dz.addEventListener(e,function(){dz.classList.add('over')})});
+ ['dragleave','drop'].forEach(function(e){dz.addEventListener(e,function(){dz.classList.remove('over')})});
+
+ var q=document.getElementById('q');
+ if(q){
+  var items=[].slice.call(document.querySelectorAll('.msg')),shown=document.getElementById('shown'),none=document.getElementById('nomatch');
+  var run=function(){var s=q.value.trim().toLowerCase(),c=0;
+   items.forEach(function(el){var ok=!s||el.dataset.q.indexOf(s)>-1;el.hidden=!ok;if(ok)c++});
+   none.hidden=c>0;shown.textContent=s?c+' نتیجه':''};
+  q.oninput=run;
+ }
+
+ var box=document.getElementById('progbox'),bar=document.getElementById('bar'),txt=document.getElementById('prog'),pb=document.getElementById('procbtn');
+ async function poll(){try{
+  var p=await (await fetch("{{ url_for('progress') }}")).json();
+  if(p.running){box.hidden=false;pb.disabled=true;
+   txt.textContent="در حال پردازش: "+p.done+" از "+p.total;
+   bar.style.width=(p.total?Math.max(4,Math.round(p.done/p.total*100)):6)+"%";
+   setTimeout(poll,1500)}
+  else if(!box.hidden){location.reload()}
+ }catch(e){}}
+ poll();
+})();
+</script>
+{% endblock %}
