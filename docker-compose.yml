@@ -1,11 +1,14 @@
 services:
   smart-inbox:
     build: .
-    env_file: .env
+    env_file: .env         
     environment:
       DATA_DIR: /data
     ports:
       - "8000:8000"
     volumes:
-      - ./data:/data
+      - inbox-data:/data   
     restart: unless-stopped
+
+volumes:
+  inbox-data:
